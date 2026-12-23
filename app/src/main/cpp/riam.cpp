@@ -4,7 +4,7 @@
 #include <vector>
 #include "llama.h"
 
-struct Session { llama_model* model; llama_context* ctx; };
+struct Session { llama_model* model; llama_context* ctx; std::vector<llama_token> past; };
 static const int N_CTX = 2048, N_BATCH = 256, MAX_REPLY = 512;
 
 static std::string str(JNIEnv* e, jbyteArray a) {
@@ -81,11 +81,22 @@ Java_com_riam_ai_Llama_generate(JNIEnv* e, jobject, jlong h, jobjectArray roles,
             // Drop the oldest turn, keeping the system prompt.
             do { r.erase(r.begin() + 1); t.erase(t.begin() + 1); } while (r.size() > 2 && r[1] != "user");
         }
-        llama_memory_clear(llama_get_memory(s->ctx), true);
-        for (size_t i = 0; i < tokens.size(); i += N_BATCH) {
+        size_t keep = 0;
+        while (keep < s->past.size() && keep + 1 < tokens.size() && s->past[keep] == tokens[keep]) keep++;
+        if (!llama_memory_seq_rm(llama_get_memory(s->ctx), 0, keep, -1)) {
+            llama_memory_clear(llama_get_memory(s->ctx), true);
+            keep = 0;
+        }
+        s->past.resize(keep);
+        for (size_t i = keep; i < tokens.size(); i += N_BATCH) {
             if (!emit("", 0)) return 0;
             int n = std::min<int>(N_BATCH, tokens.size() - i);
-            if (llama_decode(s->ctx, llama_batch_get_one(tokens.data() + i, n)) != 0) return 2;
+            if (llama_decode(s->ctx, llama_batch_get_one(tokens.data() + i, n)) != 0) {
+                llama_memory_clear(llama_get_memory(s->ctx), true);
+                s->past.clear();
+                return 2;
+            }
+            s->past.insert(s->past.end(), tokens.begin() + i, tokens.begin() + i + n);
         }
         llama_sampler* smp = llama_sampler_chain_init(llama_sampler_chain_default_params());
         llama_sampler_chain_add(smp, llama_sampler_init_top_k(40));
@@ -100,6 +111,7 @@ Java_com_riam_ai_Llama_generate(JNIEnv* e, jobject, jlong h, jobjectArray roles,
             int n = llama_token_to_piece(vocab, tok, piece, sizeof(piece), 0, false);
             if (n > 0 && !emit(piece, n)) break;
             if (llama_decode(s->ctx, llama_batch_get_one(&tok, 1)) != 0) { result = 2; break; }
+            s->past.push_back(tok);
         }
         llama_sampler_free(smp);
         return result;

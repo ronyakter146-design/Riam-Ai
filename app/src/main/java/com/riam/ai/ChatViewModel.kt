@@ -50,7 +50,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 store.loadPending = true
                 handle = withContext(engine) {
-                    Llama.load(path.toByteArray(), (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 6))
+                    Llama.load(path.toByteArray(), (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4))
                 }
                 loaded = handle != 0L
                 if (!loaded) error = "Could not load this model (unsupported or too large)"
@@ -68,6 +68,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun unload() { if (busy == null) viewModelScope.launch { release() } }
 
+    fun stopReply() { stop = true }
+
     fun clear() { stop = true; messages = emptyList(); error = null; store.save(messages) }
 
     fun send(text: String): Boolean {
@@ -80,6 +82,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         generating = true; stop = false; error = null
         viewModelScope.launch {
             var reply = ""
+            var drawn = 0L
             val code = withContext(engine) {
                 if (handle == 0L) return@withContext 0
                 val roles = listOf("system") + history.map { if (it.fromUser) "user" else "assistant" }
@@ -90,8 +93,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         bytes.write(piece)
                         reply = bytes.toString("UTF-8").trimEnd('\uFFFD')
                             .replace(Regex("<think>[\\s\\S]*?(</think>|$)"), "").trim()
-                        val shown = reply
-                        viewModelScope.launch { update(id + 1, shown) }
+                        val now = System.nanoTime()
+                        if (now - drawn > 90_000_000) {
+                            drawn = now
+                            val shown = reply
+                            viewModelScope.launch { update(id + 1, shown) }
+                        }
                     }
                     !stop
                 }

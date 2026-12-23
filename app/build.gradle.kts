@@ -5,7 +5,7 @@ android {
     namespace = "com.riam.ai"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.riam.ai"; minSdk = 28; targetSdk = 35; versionCode = 1; versionName = "1.0"
+        applicationId = "com.riam.ai"; minSdk = 28; targetSdk = 35; versionCode = 2; versionName = "1.1"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild { cmake {
             // Always optimise native code: a debug build of llama.cpp is unusably slow.

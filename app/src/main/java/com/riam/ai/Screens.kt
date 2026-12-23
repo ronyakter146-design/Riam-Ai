@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -35,7 +37,7 @@ private val Grey = Brush.verticalGradient(listOf(Color(0xFF45456F), Color(0xFF3D
 private val Green = Color(0xFF1EDB6B)
 
 @Composable private fun Page(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxSize().background(Bg).safeDrawingPadding(), content = content)
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF11143D), Bg, Bg))).safeDrawingPadding(), content = content)
 
 @Composable private fun TopBar(title: String, icon: ImageVector, onIcon: () -> Unit, end: @Composable () -> Unit = { Spacer(Modifier.width(48.dp)) }) =
     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -105,7 +107,8 @@ private val Green = Color(0xFF1EDB6B)
     var draft by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
     LaunchedEffect(vm.messages.size, vm.messages.lastOrNull()?.text) {
-        if (vm.messages.isNotEmpty()) list.scrollToItem(vm.messages.size - 1, Int.MAX_VALUE / 2)
+        val nearEnd = (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= vm.messages.size - 3
+        if (vm.messages.isNotEmpty() && !list.isScrollInProgress && (nearEnd || vm.messages.last().text.isEmpty())) list.scrollToItem(vm.messages.size - 1, Int.MAX_VALUE / 2)
     }
     TopBar("Riam AI Chat", Icons.AutoMirrored.Filled.ArrowBack, { go("home") }) {
         val tint = if (vm.loaded) Green else Color(0xFFFFB74D)
@@ -130,24 +133,33 @@ private val Green = Color(0xFF1EDB6B)
                 unfocusedBorderColor = Edge, focusedTextColor = Color.White, unfocusedTextColor = Color.White))
         Spacer(Modifier.width(8.dp))
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Purple)
-            .alpha(if (vm.loaded && !vm.generating) 1f else .5f)
-            .clickable(vm.loaded && !vm.generating) { if (vm.send(draft)) draft = "" }, Alignment.Center) {
-            Icon(Icons.AutoMirrored.Filled.Send, "Send", tint = Color.White)
+            .alpha(if (vm.loaded) 1f else .5f)
+            .clickable(vm.loaded) { if (vm.generating) vm.stopReply() else if (vm.send(draft)) draft = "" }, Alignment.Center) {
+            Icon(if (vm.generating) Icons.Default.Stop else Icons.AutoMirrored.Filled.Send,
+                if (vm.generating) "Stop" else "Send", tint = Color.White)
         }
     }
     Box(Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp)) { BigButton("Clear Chat", Icons.Default.Delete, SolidColor(Panel), onClick = vm::clear) }
 }
 
 @Composable private fun Bubble(m: Message) {
+    val clipboard = LocalClipboardManager.current
+    var copied by remember(m.text) { mutableStateOf(false) }
     val time = remember(m.id) { DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(m.id)) }
     Row(Modifier.fillMaxWidth(), if (m.fromUser) Arrangement.End else Arrangement.Start) {
         if (!m.fromUser) Image(painterResource(R.drawable.bot), null, Modifier.padding(end = 10.dp).size(48.dp).clip(CircleShape))
         Column(Modifier.weight(1f, false), horizontalAlignment = if (m.fromUser) Alignment.End else Alignment.Start) {
-            val box = Modifier.clip(RoundedCornerShape(18.dp)).background(if (m.fromUser) Purple else SolidColor(Panel)).padding(14.dp, 10.dp)
+            val box = Modifier.clip(RoundedCornerShape(20.dp, 20.dp, if (m.fromUser) 4.dp else 20.dp, if (m.fromUser) 20.dp else 4.dp)).background(if (m.fromUser) Purple else SolidColor(Panel)).padding(14.dp, 10.dp)
             Column(box) {
                 if (m.text.isEmpty()) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
                 else Text(m.text, color = Color.White, fontSize = 16.sp)
-                if (!m.fromUser) Text(time, color = Color.LightGray, fontSize = 11.sp)
+                if (!m.fromUser) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(time, color = Color.LightGray, fontSize = 11.sp)
+                    if (m.text.isNotEmpty()) TextButton({ clipboard.setText(AnnotatedString(m.text)); copied = true }) {
+                        Icon(if (copied) Icons.Default.Check else Icons.Default.ContentCopy, null, Modifier.size(16.dp), Color(0xFFB0A8FF))
+                        Text(if (copied) " Copied" else " Copy", color = Color(0xFFB0A8FF), fontSize = 13.sp)
+                    }
+                }
             }
             if (m.fromUser) Row { Text("$time ", color = Color.LightGray, fontSize = 11.sp)
                 Icon(Icons.Default.DoneAll, null, Modifier.size(15.dp), Color(0xFF3EA6FF)) }
