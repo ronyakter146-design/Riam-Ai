@@ -1,32 +1,12 @@
-plugins {
-    id 'com.android.application'
-}
-
+plugins { id 'com.android.application' }
 android {
-    namespace 'com.example.mcpemodimporter'
-    compileSdk 34
-
+    namespace 'com.riam.test'
+    compileSdk 35
     defaultConfig {
-        applicationId "com.example.mcpemodimporter"
-        minSdk 24
-        targetSdk 34
+        applicationId 'com.riam.test2'
+        minSdk 23
+        targetSdk 35
         versionCode 1
-        versionName "1.0"
+        versionName '1.0'
     }
-
-    buildTypes {
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-        }
-    }
-
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
-    }
-}
-
-dependencies {
-    implementation 'androidx.core:core:1.13.1'
 }
