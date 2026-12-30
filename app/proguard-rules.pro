@@ -1,1 +1,1 @@
-# Add project specific ProGuard rules here.
+# Keep empty for now.
